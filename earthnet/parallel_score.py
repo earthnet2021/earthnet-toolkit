@@ -1,18 +1,19 @@
 """EarthNetScore in parallel.
 """
-from typing import Tuple, Optional, Sequence, Union
-
 import argparse
-import re
 import json
-import time
-import numpy as np
-from skimage import metrics
-import scipy.stats
-from pathlib import Path
 import multiprocessing
-from tqdm import tqdm
+import re
+import time
 import warnings
+from pathlib import Path
+from typing import Optional, Sequence, Tuple, Union
+
+import numpy as np
+import scipy.stats
+from skimage import metrics
+from tqdm import tqdm
+
 
 class CubeCalculator:
     """Loads single cube and calculates subscores for EarthNetScore

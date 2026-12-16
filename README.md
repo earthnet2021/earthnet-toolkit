@@ -30,7 +30,7 @@ Zenodo. https://doi.org/10.5281/zenodo.10659371
 
 > This work has received funding from the European Union’s Horizon 2020 Research and Innovation Project DeepCube, under Grant Agreement Numbers 101004188.
 
-# Downloading new dataset EarthNet2021x
+# Downloading new dataset EarthNet2021x / GreenEarthNet
 
 Ensure you have enough free disk space! We recommend 1TB.
 ```
