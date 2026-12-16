@@ -20,7 +20,7 @@ install_requires = [
 
 setup(
     name="earthnet",
-    version="0.3.11",
+    version="0.3.12",
     description="EarthNet2021 Toolkit: Download, Evaluation, Plotting",
     author="Vitus Benson",
     author_email="vbenson@bgc-jena.mpg.de",
