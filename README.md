@@ -30,7 +30,7 @@ Zenodo. https://doi.org/10.5281/zenodo.10659371
 
 > This work has received funding from the European Union’s Horizon 2020 Research and Innovation Project DeepCube, under Grant Agreement Numbers 101004188.
 
-# Downloading new dataset EarthNet2021x
+# Downloading new dataset EarthNet2021x / GreenEarthNet
 
 Ensure you have enough free disk space! We recommend 1TB.
 ```
@@ -63,6 +63,8 @@ print(df.describe())
 
 
 # Download
+The EarthNet2021 tarballs are hosted on Hugging Face at [earthnet2021/earthnet2021](https://huggingface.co/datasets/earthnet2021/earthnet2021) (since v0.3.12; earlier versions downloaded from GWDG ownCloud, which has been shut down). Files and checksums are unchanged.
+
 Ensure you have enough free disk space! We recommend 1TB.
 ```
 import earthnet as en

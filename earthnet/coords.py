@@ -1,8 +1,7 @@
-
+import json
+import os
 import warnings
 
-import os
-import json
 from pyproj import Transformer
 
 if __name__ == "__main__":
@@ -12,7 +11,10 @@ else:
 
 EXTREME_TILES = ["32UMC", "32UNC", "32UPC", "32UQC"]
 
-def get_coords_from_cube(cubename: str, return_meso: bool = False, ignore_warning = False):
+
+def get_coords_from_cube(
+    cubename: str, return_meso: bool = False, ignore_warning=False
+):
     """
 
     Get the coordinates for a Cube in Lon-Lat-Grid.
@@ -23,18 +25,34 @@ def get_coords_from_cube(cubename: str, return_meso: bool = False, ignore_warnin
 
     Returns:
         tuple: Min-Lon, Min-Lat, Max-Lon, Max-Lat or Min-Lon-HR, Min-Lat-HR, Max-Lon-HR, Max-Lat-HR, Min-Lon-Meso, Min-Lat-Meso, Max-Lon-Meso, Max-Lat-Meso
-    """    
-    
+    """
+
     if not ignore_warning:
-        warnings.warn('Getting coordinates to a cube is experimental. The resulting coordinates on Lon-Lat-Grid will never be pixel perfect. Under certain circumstances, the whole bounding box might shifted by up to 0.02° in either direction. Use with caution. EarthNet2021 does not provide geo-referenced data.')
-    
-    cubetile,_, _,hr_x_min, hr_x_max, hr_y_min, hr_y_max, meso_x_min, meso_x_max, meso_y_min, meso_y_max = os.path.splitext(cubename)[0].split("_")
+        warnings.warn(
+            "Getting coordinates to a cube is experimental. The resulting coordinates on Lon-Lat-Grid will never be pixel perfect. Under certain circumstances, the whole bounding box might shifted by up to 0.02° in either direction. Use with caution. EarthNet2021 does not provide geo-referenced data."
+        )
+
+    (
+        cubetile,
+        _,
+        _,
+        hr_x_min,
+        hr_x_max,
+        hr_y_min,
+        hr_y_max,
+        meso_x_min,
+        meso_x_max,
+        meso_y_min,
+        meso_y_max,
+    ) = os.path.splitext(cubename)[0].split("_")
 
     tile = COORDS[cubetile]
 
-    transformer = Transformer.from_crs(tile["EPSG"], 4326, always_xy = True)
+    transformer = Transformer.from_crs(tile["EPSG"], 4326, always_xy=True)
 
-    tile_x_min, tile_y_max = transformer.transform(tile["MinLon"],tile["MaxLat"], direction = "INVERSE")
+    tile_x_min, tile_y_max = transformer.transform(
+        tile["MinLon"], tile["MaxLat"], direction="INVERSE"
+    )
 
     if cubetile in EXTREME_TILES:
         hr_x_min = int(hr_x_min) + 57
@@ -44,10 +62,10 @@ def get_coords_from_cube(cubename: str, return_meso: bool = False, ignore_warnin
     cube_x_max = tile_x_min + 20 * float(hr_y_max)
     cube_y_min = tile_y_max - 20 * float(hr_x_min)
     cube_y_max = tile_y_max - 20 * float(hr_x_max)
-    
+
     cube_lon_min, cube_lat_min = transformer.transform(cube_x_min, cube_y_max)
     cube_lon_max, cube_lat_max = transformer.transform(cube_x_max, cube_y_min)
-    
+
     if return_meso:
         meso_x_min = tile_x_min + 20 * float(meso_x_min)
         meso_x_max = tile_x_min + 20 * float(meso_x_max)
@@ -57,10 +75,20 @@ def get_coords_from_cube(cubename: str, return_meso: bool = False, ignore_warnin
         meso_lon_min, meso_lat_min = transformer.transform(meso_x_min, meso_y_max)
         meso_lon_max, meso_lat_max = transformer.transform(meso_x_max, meso_y_min)
 
-        return cube_lon_min, cube_lat_min, cube_lon_max, cube_lat_max, meso_lon_min, meso_lat_min, meso_lon_max, meso_lat_max
+        return (
+            cube_lon_min,
+            cube_lat_min,
+            cube_lon_max,
+            cube_lat_max,
+            meso_lon_min,
+            meso_lat_min,
+            meso_lon_max,
+            meso_lat_max,
+        )
 
     else:
         return cube_lon_min, cube_lat_min, cube_lon_max, cube_lat_max
+
 
 def get_coords_from_tile(tilename: str):
     """
@@ -71,11 +99,13 @@ def get_coords_from_tile(tilename: str):
 
     Returns:
         tuple: Min-Lon, Min-Lat, Max-Lon, Max-Lat
-    """    
+    """
     tile = COORDS[tilename]
-    
+
     return tile["MinLon"], tile["MinLat"], tile["MaxLon"], tile["MaxLat"]
+
 
 if __name__ == "__main__":
     import fire
+
     fire.Fire()
