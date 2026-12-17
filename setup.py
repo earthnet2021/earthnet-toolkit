@@ -15,6 +15,7 @@ install_requires = [
     "s3fs",
     "xarray",
     "netcdf4",
+    "matplotlib",
 ]
 
 
