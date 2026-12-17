@@ -2,7 +2,7 @@
 A library for downloading, evaluating and plotting Earth surface forecasts.
 """
 
-__version__ = "0.3.12"
+__version__ = "0.4.0"
 __author__ = "Vitus Benson, Christian Requena-Mesa"
 __credits__ = "Max-Planck-Institute for Biogeochemistry"
 

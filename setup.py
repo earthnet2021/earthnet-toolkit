@@ -12,7 +12,7 @@ install_requires = [
     "fire",
     "pyproj",
     "pandas",
-    "s3fs",
+    "huggingface_hub>=0.23",
     "xarray",
     "netcdf4",
     "matplotlib",
@@ -21,7 +21,7 @@ install_requires = [
 
 setup(
     name="earthnet",
-    version="0.3.12",
+    version="0.4.0",
     description="EarthNet2021 Toolkit: Download, Evaluation, Plotting",
     author="Vitus Benson",
     author_email="vbenson@bgc-jena.mpg.de",
