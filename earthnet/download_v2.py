@@ -1,9 +1,14 @@
+import os
+from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-import s3fs
 import xarray as xr
+from huggingface_hub import HfApi, hf_hub_download, snapshot_download
 from tqdm import tqdm
+
+HF_REPO = "earthnet2021/greenearthnet"
 
 SPLITS = {
     "earthnet2021x": ["train", "iid", "ood", "extreme", "seasonal"],
@@ -16,6 +21,43 @@ SPLITS = {
         "ood-st_chopped",
     ],
 }
+# Both names point to the same files on Hugging Face; any split of either list works with either name.
+ALL_SPLITS = sorted(set(SPLITS["earthnet2021x"]) | set(SPLITS["greenearthnet"]))
+
+
+def _check(dataset, split):
+    if dataset == "earthnet2023":
+        raise ValueError(
+            "EarthNet2023 - Africa is no longer hosted (the MPI-BGC MinIO server has been switched off). "
+            "Please contact the EarthNet team if you need it."
+        )
+    if dataset not in SPLITS:
+        raise ValueError(f"Unknown dataset {dataset!r}, choose from {list(SPLITS)}.")
+    if split != "all" and split not in ALL_SPLITS:
+        raise ValueError(f"Unknown split {split!r}, choose 'all' or one of {ALL_SPLITS}.")
+
+
+@contextmanager
+def _proxy(proxy):
+    """Route Hugging Face requests through an http proxy, if given."""
+    if not proxy:
+        yield
+        return
+    old = {k: os.environ.get(k) for k in ("HTTP_PROXY", "HTTPS_PROXY")}
+    os.environ.update(HTTP_PROXY=proxy, HTTPS_PROXY=proxy)
+    try:
+        yield
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+@lru_cache(maxsize=None)
+def _repo_files():
+    return tuple(HfApi().list_repo_files(HF_REPO, repo_type="dataset"))
 
 
 def download(
@@ -25,23 +67,22 @@ def download(
     proxy=None,
     limit=None,
 ):
-    """Download the recent EarthNet datasets
+    """Download GreenEarthNet (also known as EarthNet2021x) from Hugging Face.
 
-    Before downloading, ensure that you have enough free disk space. We recommend 1 TB.
-
-    Specify the directory `save_directory`, where it should be saved. Then choose, which of the splits you want to download.
-    All available splits:
-        - For dataset `"earthnet2021x"`: `["train","iid","ood","extreme","seasonal"]`
-
-    You can also give `"all"` to splits to download all splits of a particular dataset.
+    Files come from https://huggingface.co/datasets/earthnet2021/greenearthnet and are saved as
+    `save_directory/dataset/split/region/cubename.nc`. Ensure you have enough free disk space: all
+    splits together take about 280 GB.
 
     Args:
-        dataset (str): The dataset you wish to download.
-        split (str): A split of the given dataset, can also be `"all"` to download all splits of a given dataset
+        dataset (str): `"greenearthnet"` (recommended) or `"earthnet2021x"`; both name the same files.
+        split (str): `"all"` (all splits of `SPLITS[dataset]`) or one of `ALL_SPLITS`: the GreenEarthNet
+            splits `["train", "val_chopped", "iid_chopped", "ood-t_chopped", "ood-s_chopped",
+            "ood-st_chopped"]` or the EarthNet2021-style test sets `["iid", "ood", "extreme", "seasonal"]`.
         save_directory (str): The directory where the data shall be saved in, we recommend data/
         proxy (str, optional): If you need to use a http-proxy to access the internet, you may specify it here.
         limit (int, optional): If you only want to download a certain number of samples, you can set a limit here.
     """
+    _check(dataset, split)
     if split == "all":
         for split in SPLITS[dataset]:
             download(
@@ -51,24 +92,23 @@ def download(
                 proxy=proxy,
                 limit=limit,
             )
-    else:
-        s3 = s3fs.S3FileSystem(
-            anon=True,
-            client_kwargs={
-                "endpoint_url": "https://s3.bgc-jena.mpg.de:9000",
-                "region_name": "thuringia",
-            },
-            config_kwargs={"proxies": {"http": proxy}} if proxy else {},
-        )
-        s3_dataset = dataset if dataset != "greenearthnet" else "earthnet2021x"
-        print(f"Finding files of {dataset}, split {split} to download.")
-        files = s3.find(f"earthnet/{s3_dataset}/{split}")
-        print(f"Downloading files of {dataset}, split {split}")
-        for file in tqdm(files[:limit] if limit else files):
-            savepath = Path(save_directory) / dataset / ("/".join(file.split("/")[2:]))
-            savepath.parent.mkdir(parents=True, exist_ok=True)
-            s3.download(file, str(savepath))
-        print(f"Downloaded {dataset}, split {split}.")
+        return
+
+    local_dir = Path(save_directory) / dataset
+    print(f"Downloading files of {dataset}, split {split}")
+    with _proxy(proxy):
+        if limit is None:
+            snapshot_download(
+                HF_REPO,
+                repo_type="dataset",
+                allow_patterns=f"{split}/*/*.nc",
+                local_dir=local_dir,
+            )
+        else:
+            files = sorted(f for f in _repo_files() if f.startswith(f"{split}/") and f.endswith(".nc"))
+            for file in tqdm(files[:limit]):
+                hf_hub_download(HF_REPO, file, repo_type="dataset", local_dir=local_dir)
+    print(f"Downloaded {dataset}, split {split}.")
 
 
 def load_minicube(
@@ -78,41 +118,30 @@ def load_minicube(
     region=None,
     proxy=None,
 ):
-    """Load a minicube from a recent EarthNet dataset
+    """Load a minicube of GreenEarthNet (also known as EarthNet2021x) from Hugging Face.
 
-    Will give you a minicube loaded from the cloud.
-
-    All available splits:
-        - For dataset `"earthnet2021x"`: `["train","iid","ood","extreme","seasonal"]`
+    The file is downloaded to the Hugging Face cache (see `HF_HOME`) and opened with xarray.
 
     Args:
-        dataset(str): The dataset
-        split (str): The split
-        id (str): The id of the minicube
-        region (str, optional): If you specify the region, downloading will be faster
+        dataset (str): `"greenearthnet"` or `"earthnet2021x"`; both name the same files.
+        split (str): The split, one of `ALL_SPLITS`.
+        id (str): The id of the minicube (its file name without `.nc`).
+        region (str, optional): The folder the minicube is in, e.g. a Sentinel-2 tile such as `"29SND"`
+            or a period such as `"JAS17"`. If not given, it is looked up.
         proxy (str, optional): If you need to use a http-proxy to access the internet, you may specify it here.
-
     """
-    dataset = dataset if dataset != "greenearthnet" else "earthnet2021x"
+    _check(dataset, split)
+    with _proxy(proxy):
+        if region:
+            file = f"{split}/{region}/{id}.nc"
+        else:
+            matches = [f for f in _repo_files() if f.startswith(f"{split}/") and f.endswith(f"/{id}.nc")]
+            if not matches:
+                raise FileNotFoundError(f"Minicube {id} not found in split {split}.")
+            file = matches[0]
+        path = hf_hub_download(HF_REPO, file, repo_type="dataset")
 
-    s3 = s3fs.S3FileSystem(
-        anon=True,
-        client_kwargs={
-            "endpoint_url": "https://s3.bgc-jena.mpg.de:9000",
-            "region_name": "thuringia",
-        },
-        config_kwargs={"proxies": {"http": proxy}} if proxy else {},
-    )
-    if region:
-        file = f"earthnet/{dataset}/{split}/{region}/{id}.nc"
-    else:
-        print(f"Searching for {id}...")
-        file = s3.glob(f"earthnet/{dataset}/{split}/**/{id}.nc")[0]
-        print(f"Found {id}.")
-
-    mc = xr.open_dataset(s3.open(file))
-
-    return mc
+    return xr.open_dataset(path)
 
 
 def load_en21x_as_npz(minicube_path):
