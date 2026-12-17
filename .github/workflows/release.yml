@@ -1,0 +1,72 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish, e.g. v0.3.12"
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Check tag matches package version
+        run: |
+          version=$(grep -Po '^__version__ = "\K[^"]+' earthnet/__init__.py)
+          setup_version=$(grep -Po 'version="\K[^"]+' setup.py)
+          if [ "v${version}" != "${TAG}" ] || [ "${version}" != "${setup_version}" ]; then
+            echo "Tag ${TAG} does not match __version__ ${version} / setup.py ${setup_version}" >&2
+            exit 1
+          fi
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Check distributions
+        run: uvx twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  test-wheel:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Install the built wheel and import it
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install "$(ls dist/*.whl)"
+          MPLBACKEND=Agg .venv/bin/python -c "import earthnet; print(earthnet.__version__, len(earthnet.Downloader.__URL__))"
+
+  publish:
+    needs: test-wheel
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/earthnet/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
